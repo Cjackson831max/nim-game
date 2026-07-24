@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Nim — a game of piles and parity</title>
+<style>
+  :root{
+    --bg: #24312B;
+    --panel: #2C3A33;
+    --frame: #4A3826;
+    --frame-dark: #392A1C;
+    --chalk: #F4F1E6;
+    --chalk-dim: #B9C0B4;
+    --yellow: #E4B94F;
+    --blue: #7DB8B5;
+    --red: #C4574A;
+  }
+
+  *{box-sizing:border-box;}
+
+  body{
+    margin:0;
+    min-height:100vh;
+    background: var(--frame);
+    background-image:
+      repeating-linear-gradient(100deg, rgba(0,0,0,0.08) 0px, rgba(0,0,0,0.08) 2px, transparent 2px, transparent 6px),
+      linear-gradient(160deg, var(--frame) 0%, var(--frame-dark) 100%);
+    font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    color: var(--chalk);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding: 28px 14px;
+  }
+
+  .board{
+    width:100%;
+    max-width: 760px;
+    background: var(--bg);
+    border-radius: 6px;
+    box-shadow: inset 0 0 60px rgba(0,0,0,0.45), 0 20px 45px rgba(0,0,0,0.5);
+    padding: 34px 30px 26px;
+    position:relative;
+    overflow:hidden;
+  }
+
+  .board::before{
+    content:"";
+    position:absolute; inset:0;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.05'/></svg>");
+    mix-blend-mode: overlay;
+    pointer-events:none;
+  }
+
+  header{ text-align:center; margin-bottom: 18px; position:relative; }
+
+  h1{
+    font-size: 44px;
+    letter-spacing: 10px;
+    margin: 0;
+    font-weight: 800;
+    color: var(--chalk);
+    text-shadow: 0 0 1px rgba(244,241,230,0.6), 0 0 12px rgba(244,241,230,0.15);
+    transform: rotate(-0.4deg);
+  }
+
+  .subtitle{
+    color: var(--chalk-dim);
+    font-size: 14px;
+    letter-spacing: 1px;
+    margin-top: 4px;
+    font-style: italic;
+  }
+
+  .rule-line{
+    text-align:center;
+    font-size: 13px;
+    color: var(--chalk-dim);
+    margin: 10px 0 22px;
+    border-top: 1px dashed rgba(244,241,230,0.25);
+    border-bottom: 1px dashed rgba(244,241,230,0.25);
+    padding: 8px 6px;
+  }
+
+  .rule-line strong{ color: var(--yellow); }
+
+  .controls{
+    display:flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content:center;
+    margin-bottom: 22px;
+    position:relative;
+  }
+
+  .chalk-btn{
+    background: transparent;
+    border: 2px solid rgba(244,241,230,0.55);
+    color: var(--chalk);
+    font-family: inherit;
+    font-size: 13px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 9px 16px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .chalk-btn:hover{ background: rgba(244,241,230,0.08); transform: translateY(-1px); }
+  .chalk-btn.active{
+    background: var(--yellow);
+    color: #2c2410;
+    border-color: var(--yellow);
+    font-weight: 700;
+  }
+  .chalk-btn.primary{ border-color: var(--blue); }
+  .chalk-btn.primary:hover{ background: rgba(125,184,181,0.12); }
+
+  .status{
+    text-align:center;
+    min-height: 30px;
+    font-size: 16px;
+    margin-bottom: 20px;
+    letter-spacing: 0.5px;
+  }
+  .status .turn-you{ color: var(--yellow); font-weight:700; }
+  .status .turn-p2{ color: var(--blue); font-weight:700; }
+  .status .turn-cpu{ color: var(--red); font-weight:700; }
+
+  .piles{
+    display:flex;
+    flex-direction:column;
+    gap: 16px;
+    margin-bottom: 22px;
+    position:relative;
+  }
+
+  .pile-row{
+    display:flex;
+    align-items:center;
+    gap: 14px;
+    background: rgba(0,0,0,0.15);
+    border-radius: 6px;
+    padding: 12px 16px;
+    border: 1px solid rgba(244,241,230,0.08);
+  }
+
+  .pile-label{
+    font-size: 12px;
+    color: var(--chalk-dim);
+    letter-spacing: 1px;
+    width: 62px;
+    flex-shrink:0;
+    text-transform: uppercase;
+  }
+
+  .stones{
+    display:flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    flex: 1;
+  }
+
+  .stone{
+    width: 26px; height: 26px;
+    border: 2px solid var(--chalk);
+    border-radius: 48% 52% 47% 53% / 53% 47% 52% 48%;
+    cursor: pointer;
+    transition: background 0.12s ease, transform 0.12s ease, opacity 0.25s ease;
+    flex-shrink:0;
+  }
+  .stone:nth-child(3n){ transform: rotate(4deg); }
+  .stone:nth-child(3n+1){ transform: rotate(-3deg); }
+
+  .stone.preview{
+    background: var(--yellow);
+    border-color: var(--yellow);
+  }
+  .stone.taken{
+    opacity: 0;
+    transform: scale(0.3) rotate(25deg) !important;
+  }
+  .stones.disabled .stone{ cursor: not-allowed; }
+  .stones.disabled .stone.preview{ background: none; border-color: var(--chalk); }
+
+  .pile-count{
+    width: 26px;
+    text-align:right;
+    color: var(--chalk-dim);
+    font-size: 13px;
+    flex-shrink:0;
+  }
+
+  footer{
+    display:flex;
+    justify-content: space-between;
+    align-items:center;
+    flex-wrap: wrap;
+    gap: 10px;
+    border-top: 1px dashed rgba(244,241,230,0.2);
+    padding-top: 16px;
+  }
+
+  .score{
+    font-size: 13px;
+    color: var(--chalk-dim);
+    letter-spacing: 0.5px;
+  }
+  .score span{ color: var(--chalk); font-weight:700; }
+
+  .winner-banner{
+    text-align:center;
+    font-size: 20px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    margin-bottom: 18px;
+    padding: 10px;
+    border-radius: 4px;
+    display:none;
+  }
+  .winner-banner.show{ display:block; }
+  .winner-banner.win{ color: var(--yellow); border: 1px dashed var(--yellow); }
+  .winner-banner.lose{ color: var(--red); border: 1px dashed var(--red); }
+  .winner-banner.p2{ color: var(--blue); border: 1px dashed var(--blue); }
+
+  @media (prefers-reduced-motion: reduce){
+    .stone{ transition: none; }
+  }
+
+  @media (max-width: 480px){
+    h1{ font-size: 32px; letter-spacing: 6px; }
+    .pile-label{ width: 48px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="board">
+  <header>
+    <h1>NIM</h1>
+    <div class="subtitle">an ancient game of piles and parity</div>
+  </header>
+
+  <div class="rule-line">
+    Players alternate removing any number of stones from a single pile. <strong>Whoever takes the last stone wins.</strong>
+    Click a stone to remove it and every stone after it in that row.
+  </div>
+
+  <div class="controls">
+    <button class="chalk-btn active" id="mode-cpu">Vs Computer</button>
+    <button class="chalk-btn" id="mode-2p">Two Player</button>
+    <button class="chalk-btn primary" id="new-game">New Game</button>
+  </div>
+
+  <div class="winner-banner" id="winner-banner"></div>
+
+  <div class="status" id="status"></div>
+
+  <div class="piles" id="piles"></div>
+
+  <footer>
+    <div class="score" id="score">Wins — You: <span id="score-you">0</span> &nbsp;|&nbsp; Opponent: <span id="score-opp">0</span></div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const pilesEl = document.getElementById('piles');
+  const statusEl = document.getElementById('status');
+  const bannerEl = document.getElementById('winner-banner');
+  const scoreYouEl = document.getElementById('score-you');
+  const scoreOppEl = document.getElementById('score-opp');
+  const modeCpuBtn = document.getElementById('mode-cpu');
+  const mode2pBtn = document.getElementById('mode-2p');
+  const newGameBtn = document.getElementById('new-game');
+
+  let mode = 'cpu'; // 'cpu' or '2p'
+  let piles = [];
+  let currentPlayer = 1; // 1 = human/P1, 2 = computer or P2
+  let gameOver = false;
+  let scoreYou = 0, scoreOpp = 0;
+
+  function randomPiles(){
+    const count = 3 + Math.floor(Math.random()*2); // 3 or 4 piles
+    const p = [];
+    for(let i=0;i<count;i++){
+      p.push(1 + Math.floor(Math.random()*7));
+    }
+    return p;
+  }
+
+  function nimSum(p){
+    return p.reduce((a,b)=>a^b, 0);
+  }
+
+  function computerChooseMove(p){
+    const sum = nimSum(p);
+    if(sum !== 0){
+      for(let i=0;i<p.length;i++){
+        const target = p[i] ^ sum;
+        if(target < p[i]){
+          return { pileIndex: i, remove: p[i]-target };
+        }
+      }
+    }
+    // losing position: random legal move
+    const nonEmpty = p.map((v,i)=>i).filter(i=>p[i] > 0);
+    const idx = nonEmpty[Math.floor(Math.random()*nonEmpty.length)];
+    const remove = 1 + Math.floor(Math.random()*p[idx]);
+    return { pileIndex: idx, remove: remove };
+  }
+
+  function labelFor(i){
+    return 'Pile ' + String.fromCharCode(65 + i);
+  }
+
+  function render(){
+    pilesEl.innerHTML = '';
+    piles.forEach((count, pi) => {
+      const row = document.createElement('div');
+      row.className = 'pile-row';
+
+      const label = document.createElement('div');
+      label.className = 'pile-label';
+      label.textContent = labelFor(pi);
+      row.appendChild(label);
+
+      const stonesWrap = document.createElement('div');
+      stonesWrap.className = 'stones';
+      if(gameOver || (mode === 'cpu' && currentPlayer === 2)){
+        stonesWrap.classList.add('disabled');
+      }
+
+      for(let s=0; s<count; s++){
+        const stone = document.createElement('div');
+        stone.className = 'stone';
+        stone.dataset.pile = pi;
+        stone.dataset.index = s;
+
+        stone.addEventListener('mouseenter', () => previewFrom(pi, s));
+        stone.addEventListener('mouseleave', () => clearPreview(pi));
+        stone.addEventListener('click', () => humanMove(pi, s));
+
+        stonesWrap.appendChild(stone);
+      }
+      row.appendChild(stonesWrap);
+
+      const countEl = document.createElement('div');
+      countEl.className = 'pile-count';
+      countEl.textContent = count;
+      row.appendChild(countEl);
+
+      pilesEl.appendChild(row);
+    });
+    updateStatus();
+  }
+
+  function previewFrom(pileIndex, fromIndex){
+    if(gameOver) return;
+    if(mode === 'cpu' && currentPlayer === 2) return;
+    const row = pilesEl.children[pileIndex];
+    const stones = row.querySelectorAll('.stone');
+    stones.forEach((st, i) => {
+      if(i >= fromIndex) st.classList.add('preview');
+    });
+  }
+
+  function clearPreview(pileIndex){
+    const row = pilesEl.children[pileIndex];
+    const stones = row.querySelectorAll('.stone');
+    stones.forEach(st => st.classList.remove('preview'));
+  }
+
+  function updateStatus(){
+    if(gameOver) return;
+    if(mode === 'cpu'){
+      statusEl.innerHTML = currentPlayer === 1
+        ? 'Your move — <span class="turn-you">pick a pile</span>'
+        : '<span class="turn-cpu">Computer is thinking…</span>';
+    } else {
+      statusEl.innerHTML = currentPlayer === 1
+        ? '<span class="turn-you">Player 1\'s turn</span>'
+        : '<span class="turn-p2">Player 2\'s turn</span>';
+    }
+  }
+
+  function humanMove(pileIndex, fromIndex){
+    if(gameOver) return;
+    if(mode === 'cpu' && currentPlayer === 2) return;
+    const removeCount = piles[pileIndex] - fromIndex;
+    applyMove(pileIndex, removeCount, () => {
+      afterMove();
+    });
+  }
+
+  function applyMove(pileIndex, removeCount, cb){
+    const row = pilesEl.children[pileIndex];
+    const stones = Array.from(row.querySelectorAll('.stone'));
+    const startIdx = piles[pileIndex] - removeCount;
+    stones.forEach((st, i) => {
+      if(i >= startIdx) st.classList.add('taken');
+    });
+    piles[pileIndex] -= removeCount;
+    setTimeout(cb, 260);
+  }
+
+  function afterMove(){
+    if(piles.every(p => p === 0)){
+      endGame();
+      return;
+    }
+    currentPlayer = currentPlayer === 1 ? 2 : 1;
+    render();
+    if(mode === 'cpu' && currentPlayer === 2){
+      window.setTimeout(computerTurn, 700);
+    }
+  }
+
+  function computerTurn(){
+    if(gameOver) return;
+    const move = computerChooseMove(piles);
+    applyMove(move.pileIndex, move.remove, afterMove);
+  }
+
+  function endGame(){
+    gameOver = true;
+    // the player who just moved (currentPlayer) took the last stone and wins
+    if(mode === 'cpu'){
+      if(currentPlayer === 1){
+        scoreYou++;
+        showBanner('You win! You took the last stone.', 'win');
+      } else {
+        scoreOpp++;
+        showBanner('Computer wins. It took the last stone.', 'lose');
+      }
+    } else {
+      if(currentPlayer === 1){
+        scoreYou++;
+        showBanner('Player 1 wins!', 'win');
+      } else {
+        scoreOpp++;
+        showBanner('Player 2 wins!', 'p2');
+      }
+    }
+    scoreYouEl.textContent = scoreYou;
+    scoreOppEl.textContent = scoreOpp;
+    statusEl.textContent = '';
+    render();
+  }
+
+  function showBanner(text, cls){
+    bannerEl.textContent = text;
+    bannerEl.className = 'winner-banner show ' + cls;
+  }
+
+  function newGame(){
+    piles = randomPiles();
+    currentPlayer = 1;
+    gameOver = false;
+    bannerEl.className = 'winner-banner';
+    bannerEl.textContent = '';
+    render();
+  }
+
+  modeCpuBtn.addEventListener('click', () => {
+    mode = 'cpu';
+    modeCpuBtn.classList.add('active');
+    mode2pBtn.classList.remove('active');
+    scoreYouEl.parentElement.innerHTML = 'Wins — You: <span id="score-you">' + scoreYou + '</span> &nbsp;|&nbsp; Computer: <span id="score-opp">' + scoreOpp + '</span>';
+    newGame();
+  });
+
+  mode2pBtn.addEventListener('click', () => {
+    mode = '2p';
+    mode2pBtn.classList.add('active');
+    modeCpuBtn.classList.remove('active');
+    document.getElementById('score').innerHTML = 'Wins — Player 1: <span id="score-you">' + scoreYou + '</span> &nbsp;|&nbsp; Player 2: <span id="score-opp">' + scoreOpp + '</span>';
+    newGame();
+  });
+
+  newGameBtn.addEventListener('click', newGame);
+
+  newGame();
+})();
+</script>
+
+</body>
+</html>
